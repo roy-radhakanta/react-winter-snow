@@ -1,12 +1,13 @@
 # react-winter-snow
 
-A React snowfall effect with snow, snowflakes, rain and Christmas decorations. Snow piles up on your UI components and can be brushed away with the pointer. Written in TypeScript.
+A React snowfall effect with snow, snowflakes, rain and Christmas decorations. Snow piles up on your UI components, slides off in small avalanches and can be brushed away with the pointer. Includes New Year effects with a snow-playing mascot, crackers and balloon text. Written in TypeScript.
 
 - [Install](#install)
 - [Quick start](#quick-start)
 - [Weather](#weather)
 - [Decorate](#decorate)
 - [XmasTree](#xmastree)
+- [New Year effects](#new-year-effects)
 - [Types](#types)
 - [Troubleshooting](#troubleshooting)
 
@@ -16,6 +17,7 @@ A React snowfall effect with snow, snowflakes, rain and Christmas decorations. S
 - Snow that piles up on components, melts, and breaks off when brushed
 - Santa hat, beard, mustache and fairy lights for any component
 - Christmas trees with blinking lights
+- New Year mascot, fireworks and balloon greetings, added with data attributes
 - Light and dark themes with custom colours
 - Effects let clicks and text selection pass through
 
@@ -64,6 +66,8 @@ Draws the falling snow or rain and the snow that settles on your components.
 | `wind` | `number` | Sideways drift in px/s; negative blows left |
 | `size` | `number` | Particle size multiplier |
 | `paused` | `boolean` | Pauses the effect |
+| `zIndex` | `number` | Layer of the effect canvas. Default `9999` |
+| `respectReducedMotion` | `boolean` | Hides the effect for visitors who prefer reduced motion. Default `true` |
 
 ```tsx
 <Weather type="mix" mix={{ snow: 7, flakes: 3 }} speed={1.2} wind={-20} />
@@ -92,6 +96,7 @@ Draws the falling snow or rain and the snow that settles on your components.
 | `maxDepth` | `number` | Maximum depth on an element in px. Default `40` |
 | `meltRate` | `number` | Depth lost per second in px. Default `0.05` |
 | `brush` | `boolean` | Moving the pointer over settled snow brushes it off |
+| `avalancheDepth` | `number` | Depth in px at which snow slides off by itself. Default `32`; `0` turns it off |
 
 Snow lands on elements wrapped in `<Decorate snow>` or marked `data-snow`:
 
@@ -100,6 +105,18 @@ Snow lands on elements wrapped in `<Decorate snow>` or marked `data-snow`:
 <div data-snow>Snow settles here</div>
 ```
 
+### Avalanche
+
+When a pile reaches `avalancheDepth`, it gives way at its deepest point and falls. Set it for one element with `data-avalanche-depth`:
+
+```tsx
+<Weather avalancheDepth={28} maxDepth={40} />
+<div data-snow data-avalanche-depth="18">Slides sooner</div>
+<div data-snow data-avalanche-depth="0">Never slides</div>
+```
+
+A depth above `maxDepth` is treated as just under `maxDepth`. Small elements hold less snow, so give them a lower value.
+
 ## Decorate
 
 Wraps a component and adds decorations that move and resize with it.
@@ -107,7 +124,7 @@ Wraps a component and adds decorations that move and resize with it.
 | Prop | Type | Description |
 |---|---|---|
 | `snow` | `boolean` | Lets snow collect on the component |
-| `cap` | `CapOptions` | Santa hat |
+| `cap` | `boolean \| CapOptions \| CapOptions[]` | One or more Santa hats |
 | `beard` | `boolean \| BeardOptions` | Santa beard and mustache |
 | `lights` | `boolean \| LightsOptions \| LightsOptions[]` | One or more strands of fairy lights |
 | `block` | `boolean` | Makes the wrapper a block element |
@@ -174,6 +191,62 @@ Wraps a component and adds decorations that move and resize with it.
 | `snowEdgeColor` | `'#9cc3e8'` | Drift outline colour |
 | `style` | none | Extra CSS |
 
+## New Year effects
+
+Add a data attribute to any element. `<Weather />` must be rendered for these to show.
+
+### Mascot
+
+`data-newyear-people` adds a mascot in a winter sweater that plays in the snow on the element, with crackers overhead and a "Happy New Year 2027" greeting.
+
+```tsx
+<div data-newyear-people data-mascot-size="150" data-mascot-actions="walk,wave,dance">
+  Our team
+</div>
+```
+
+| Attribute | Default | Description |
+|---|---|---|
+| `data-newyear-people` | `2027` | Give it a four-digit year to change the greeting |
+| `data-mascot-size` | `110` | Height in px, from 40 to 400 |
+| `data-mascot-actions` | all | Comma-separated: `walk`, `wave`, `dance`, `joy`, `throw`, `kick` |
+| `data-mascot-text` | `true` | `false` hides the greeting |
+
+Leave about 1.25 × the mascot size plus 110px above the element. Without that room, the greeting appears below it.
+
+### Balloon greeting
+
+`data-happynewyear` shows balloon lettering with fireworks bursting around the element.
+
+```tsx
+<button data-happynewyear data-balloon-position="top">
+  Celebrate
+</button>
+```
+
+| Attribute | Default | Description |
+|---|---|---|
+| `data-happynewyear` | `2027` | Give it a four-digit year to change the bottom line |
+| `data-balloon-top` | `Happy New Year` | Top line |
+| `data-balloon-bottom` | the year | Bottom line; `""` hides it |
+| `data-balloon-size` | `24` | Top line size in px |
+| `data-balloon-bottom-size` | `38` | Bottom line size in px |
+| `data-balloon-position` | `bottom` | `top`, `bottom`, `left`, `right` or `center` |
+| `data-balloon-x`, `data-balloon-y` | `0` | Move right and down in px |
+
+Lines do not wrap, so use smaller sizes on phones:
+
+```tsx
+<button
+  data-happynewyear
+  data-balloon-size={isMobile ? 18 : 32}
+  data-balloon-bottom-size={isMobile ? 30 : 56}
+  data-balloon-position={isMobile ? 'bottom' : 'right'}
+>
+  Celebrate
+</button>
+```
+
 ## Types
 
 ```ts
@@ -190,7 +263,7 @@ The option types are `WeatherOptions`, `CapOptions`, `BeardOptions` and `LightsO
 
 **Decorations show above a modal or menu.** The hat and beard use `z-index: 10000`. Give your overlay and panel higher values.
 
-**Snow covers content above a component.** Lower `maxDepth`.
+**Snow covers content above a component.** Lower `maxDepth` or `avalancheDepth`.
 
 **Cleared snow comes back quickly.** Lower `pileRate` or `intensity`.
 

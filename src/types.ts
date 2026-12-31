@@ -23,6 +23,8 @@ export interface WeatherOptions {
   maxDepth?: number;
   /** Depth lost per second, px */
   meltRate?: number;
+  /** Snow slides off by itself once a pile is this deep, px. 0 turns it off */
+  avalancheDepth?: number;
   /** Moving the pointer over settled snow brushes it off */
   brush?: boolean;
   paused?: boolean;

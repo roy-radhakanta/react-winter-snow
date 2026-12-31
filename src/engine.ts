@@ -1,4 +1,5 @@
 import type { Precipitation, WeatherOptions } from './types';
+import { createNewYear } from './newyear';
 
 export const defaults: Required<WeatherOptions> = {
   type: 'snow', mix: { snow: 6, flakes: 2, rain: 2 }, speed: 1, intensity: 250, wind: 15,
@@ -6,6 +7,7 @@ export const defaults: Required<WeatherOptions> = {
   collideSelector: '[data-snow]', accumulate: true,
   brush: true, paused: false,
   theme: 'dark', pileRate: 1, snowColor: '', maxDepth: 40, meltRate: 0.05,
+  avalancheDepth: 32,
   snowEdgeColor: '',
 };
 
@@ -28,6 +30,75 @@ export function createWeather(canvas: HTMLCanvasElement, initial: WeatherOptions
   let surfaces: Surface[] = [];
   const piles = new WeakMap<Element, Float32Array>();
   let soft: HTMLCanvasElement, crystal: HTMLCanvasElement;
+
+  const seeded = new WeakSet<Element>();
+
+  // Height of the snow surface at a viewport x position, for the mascot to stand on
+  function surfaceAt(el: Element, x: number) {
+    const s = surfaces.find(s => s.el === el);
+    if (!s) return null;
+    return s.rect.top + dip(s, x - s.rect.left) - (s.pile[Math.floor((x - s.rect.left) / BIN)] || 0);
+  }
+
+  // The mascot kicks up half of the snow around its foot
+  function kick(el: Element, x: number, dir: number) {
+    const s = surfaces.find(s => s.el === el);
+    if (!s) return;
+    const i = Math.floor((x - s.rect.left) / BIN);
+    for (let j = Math.max(0, i - 4); j <= i + 4 && j < s.pile.length; j++) {
+      const removed = s.pile[j] / 2;
+      if (removed < 1) continue;
+      s.pile[j] -= removed;
+      for (let n = 0; n < 2 && chunks.length < 600; n++) {
+        chunks.push({
+          x: s.rect.left + j * BIN, y: s.rect.top - s.pile[j] - rand(0, removed),
+          vx: dir * rand(60, 200), vy: -rand(80, 240),
+          r: rand(1.5, 4), angle: rand(0, 6.28), spin: rand(-8, 8), from: el,
+        });
+      }
+    }
+  }
+
+  const slides = new Map<Element, { peak: number; reach: number }>();
+
+  // A pile that gets too deep gives way at its highest point and the slide spreads outwards
+  function avalanche(dt: number) {
+    for (const s of surfaces) {
+      const { el, rect, pile } = s;
+      let slide = slides.get(el);
+      if (!slide) {
+        const own = el.getAttribute('data-avalanche-depth');
+        const wanted = own === null ? o.avalancheDepth : Number(own);
+        if (!(wanted > 0) || !o.accumulate) continue;
+        const threshold = Math.min(wanted, o.maxDepth - 1); // piles never grow past maxDepth
+        let peak = 0;
+        for (let i = 1; i < pile.length; i++) if (pile[i] > pile[peak]) peak = i;
+        if (!(pile[peak] >= threshold)) continue;
+        slides.set(el, slide = { peak, reach: 0 });
+      }
+      const before = slide.reach;
+      slide.reach += (220 / BIN) * dt;
+      const radius = 80 / BIN; // the slide is up to 160px wide
+      for (let j = Math.max(0, slide.peak - Math.ceil(radius)); j < pile.length && j <= slide.peak + radius; j++) {
+        const distance = Math.abs(j - slide.peak);
+        if (distance > slide.reach || (before > 0 && distance <= before)) continue;
+        const removed = pile[j] * (1 - 0.7 * distance / radius); // tapers off at the edges
+        pile[j] -= removed;
+        const toEdge = j * BIN < rect.width / 2 ? -1 : 1;
+        for (let left = removed; left > 2 && chunks.length < 600; left -= 9) {
+          chunks.push({
+            x: rect.left + j * BIN + rand(0, BIN),
+            y: rect.top - pile[j] - rand(0, removed),
+            vx: toEdge * rand(30, 120), vy: -rand(0, 50),
+            r: rand(2, 5.5), angle: rand(0, 6.28), spin: rand(-6, 6), from: el,
+          });
+        }
+      }
+      if (slide.reach >= radius) slides.delete(el);
+    }
+  }
+
+  const newYear = createNewYear(ctx, surfaceAt, kick, () => o.theme);
 
   function sprite(draw: (c: CanvasRenderingContext2D) => void) {
     const s = document.createElement('canvas');
@@ -113,7 +184,8 @@ export function createWeather(canvas: HTMLCanvasElement, initial: WeatherOptions
   }
 
   function scan() {
-    surfaces = Array.from(document.querySelectorAll(o.collideSelector), el => ({
+    newYear.scan();
+    surfaces = Array.from(document.querySelectorAll(`${o.collideSelector},[data-newyear-people]`), el => ({
       el, rect: el.getBoundingClientRect(), pile: piles.get(el) ?? new Float32Array(0),
       rl: radius(el, 'borderTopLeftRadius'), rr: radius(el, 'borderTopRightRadius'),
     }));
@@ -142,6 +214,11 @@ export function createWeather(canvas: HTMLCanvasElement, initial: WeatherOptions
         const old = s.pile;
         s.pile = Float32Array.from({ length: bins }, (_, i) => old.length ? old[Math.floor((i * old.length) / bins)] : 0);
         piles.set(s.el, s.pile);
+      }
+      // New Year elements start with snow already stacked, so there is something to play with
+      if (bins && o.accumulate && !seeded.has(s.el) && s.el.matches('[data-newyear-people]')) {
+        seeded.add(s.el);
+        for (let i = 0; i < bins; i++) s.pile[i] = Math.min(limit(s.pile, i), 14 + Math.sin(i / 3) * 3);
       }
     }
   }
@@ -280,8 +357,10 @@ export function createWeather(canvas: HTMLCanvasElement, initial: WeatherOptions
       if (now > scanAt) { scan(); scanAt = now + 500; } // picks up newly mounted components
       measure();
       step(dt, now / 1000);
+      avalanche(dt);
       stepChunks(dt);
       draw();
+      newYear.draw(dt, now / 1000, w, h);
     }
     raf = requestAnimationFrame(frame);
   }
