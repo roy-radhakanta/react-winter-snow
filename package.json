@@ -1,6 +1,6 @@
 {
     "name": "react-winter-snow",
-    "version": "0.1.2",
+    "version": "0.2.0",
     "description": "React snowfall effect component with snow, rain and Christmas decorations. Snow piles up on your UI. TypeScript, Next.js.",
     "keywords": [
         "react",
